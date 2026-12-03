@@ -135,8 +135,8 @@ def parchear(src, metas, medi, js, VAL=None, EY=None, ATL=None):
         "if(p){p.scrollIntoView({block:'start'});window.scrollBy&&window.scrollBy(0,-70);if(!bkRestore(doc,o.off))p.classList.add('flash')}}")
     # portada: el rótulo «Notas de Almudi →» lleva al día completo en el Misal (sin botón aparte)
     rep("const alm=D&&D.n?`<div class=\"kv\"><small>Notas de Almudi</small>${D.n}</div>`:'';",
-        "const alm=D?`<div class=\"kv\"><small><a class=\"kvl\" href=\"#/d/Misal/${D.o}\">${D.n?'Notas de Almudi':'Día completo en el Misal'} →</a></small>${D.n||''}</div>`:'';")
-    rep("h+=`</section><a class=\"cm\" href=\"#/d/Misal/${D.o}\" style=\"margin-bottom:14px\">Ver el día completo en el Misal →</a>`;", "h+=`</section>`;")
+        "const alm=D?`<div class=\"kv\"><small><a class=\"kvl\" href=\"#/d/${D.m||'Misal'}/${D.o}\">${D.n?'Notas de Almudi':'Día completo en el Misal'} →</a></small>${D.n||''}</div>`:'';")
+    rep("h+=`</section><a class=\"cm\" href=\"#/d/${D.m||'Misal'}/${D.o}\" style=\"margin-bottom:14px\">Ver el día completo en el Misal →</a>`;", "h+=`</section>`;")
     # Él y yo: número y capítulo enlazan con el libro; botón ◀ para ver puntos de días anteriores
     if EY:
         rep("<div class=\"ph\"><b>${Math.floor(p[0])}</b><span>${p[2].map(t=>esc(EY.th[t])).join(' · ')}</span>",
