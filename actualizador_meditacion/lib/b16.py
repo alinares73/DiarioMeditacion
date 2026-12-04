@@ -94,6 +94,87 @@ def bloques(texto):
         b = b.strip()
         if b: yield b
 
+# ---------------------------------------------------------------- índice por tipo de documento
+CATEQUESIS = [('2005-04-27', 'Los Salmos y cánticos de las Vísperas'), ('2006-03-15', 'Los Apóstoles y los primeros discípulos'),
+    ('2007-03-07', 'Los Padres de la Iglesia'), ('2008-07-02', 'San Pablo'),
+    ('2009-02-11', 'Escritores y santos de la Edad Media'), ('2011-05-04', 'La escuela de la oración'), ('2012-10-17', 'El Año de la fe')]
+JORNADAS = [(r'jornada mundial de la paz', 'Jornada Mundial de la Paz'), (r'enfermo', 'Jornada Mundial del Enfermo'),
+    (r'jornada mundial de la juventud|jornada mundial de los jovenes|^xx+v?i* jornada mundial de la juventud', 'Jornada Mundial de la Juventud'),
+    (r'vocaciones', 'Jornada Mundial de Oración por las Vocaciones'), (r'misiones|misionera', 'Jornada Mundial de las Misiones'),
+    (r'comunicaciones sociales', 'Jornada Mundial de las Comunicaciones Sociales'),
+    (r'emigrante|migrante|refugiado', 'Jornada Mundial del Emigrante y del Refugiado'), (r'cuaresma', 'Cuaresma'),
+    (r'urbi et orbi', 'Mensajes «Urbi et Orbi» (Navidad y Pascua)'), (r'alimentacion|\bfao\b', 'Jornada Mundial de la Alimentación (FAO)'),
+    (r'vida consagrada', 'Jornada de la Vida Consagrada')]
+
+def fcorta(f, ano=True):
+    if not f: return ''
+    return '%d-%s%s' % (int(f[8:]), MESES[int(f[5:7]) - 1][:3], ('-' + f[:4]) if ano else '')
+
+def tema(d):
+    """Título sin la parte repetida («Audiencia general del 4 de enero de 2006: ...»)."""
+    t = titulo_corto(d)
+    t = re.sub(r'^(Audiencia general|Ángelus|Angelus|Regina [Cc]a?e?æ?li)( del?)?,? \d{1,2} de [a-z]+ de \d{4}\s*[:,.-]?\s*', '', t)
+    return t
+
+def indice_tipos(D):
+    """D: lista (n, doc) en orden cronológico. Devuelve secciones [(id, título, nota, compacto, [(subtítulo, [(n, etiqueta)])])]."""
+    por = OrderedDict()
+    for n, d in D: por.setdefault(d['tipo'], []).append((n, d))
+    S = []
+    def por_ano(L, lab=lambda d: '%s · %s' % (fcorta(d['fecha'], False), titulo_corto(d)) if d['fecha'] else titulo_corto(d)):
+        g = OrderedDict()
+        for n, d in L: g.setdefault((d['fecha'] or '')[:4] or 'Sin fecha', []).append((n, lab(d)))
+        return list(g.items())
+    full = lambda d: '%s · %s' % (titulo_corto(d), fcorta(d['fecha'])) if d['fecha'] else titulo_corto(d)
+    for t, tit in (('Encíclica', 'Encíclicas'), ('Exhortación apostólica', 'Exhortaciones apostólicas')):
+        if t in por: S.append(('t_' + nrm(t)[:6], tit, '', False, [('', [(n, full(d)) for n, d in por[t]])]))
+    L = [x for t in ('Constitución apostólica', 'Bula', 'Carta apostólica', 'Motu proprio') for x in por.get(t, [])]
+    L.sort(key=lambda x: (x[1]['fecha'] or '9999'))
+    if L:
+        beat = [x for x in L if 'catalogo de los beatos' in nrm(x[1]['titulo'])]
+        otros = [x for x in L if x not in beat]
+        S.append(('t_cartasap', 'Constituciones, bulas, cartas apostólicas y motu proprio', '', False,
+                  [('', [(n, full(d)) for n, d in otros])] + ([('Beatificaciones (cartas apostólicas)', [(n, full(d)) for n, d in beat])] if beat else [])))
+    if 'Audiencia general' in por:
+        g = OrderedDict((c[1], []) for c in CATEQUESIS)
+        for n, d in por['Audiencia general']:
+            serie = None
+            for f0, nom in CATEQUESIS:
+                if d['fecha'] and d['fecha'] >= f0: serie = nom
+            g.setdefault(serie or 'Otras audiencias', []).append((n, '%s · %s' % (fcorta(d['fecha']), tema(d) or 'Audiencia general')))
+        S.append(('t_catequesis', 'Catequesis de las audiencias generales', 'Por ciclos de catequesis; entre medias aparecen también las audiencias sobre viajes, fiestas y otros temas.', False, [(k, v) for k, v in g.items() if v]))
+    if 'Homilía' in por:
+        S.append(('t_homilias', 'Homilías', '', False, por_ano(por['Homilía'])))
+    if 'Ángelus / Regina Caeli' in por:
+        S.append(('t_angelus', 'Ángelus y Regina Caeli', '', True, por_ano(por['Ángelus / Regina Caeli'], lambda d: fcorta(d['fecha'], False) or titulo_corto(d))))
+    if 'Discurso' in por:
+        viajes = OrderedDict(); lim = []; emb = []; resto = []
+        for n, d in por['Discurso']:
+            t = titulo_corto(d); nt = nrm(t)
+            if re.match(r'(viaje apostolico|visita pastoral|visita apostolica|peregrinacion)', nt) and ':' in t:
+                a, b = t.split(':', 1); viajes.setdefault(a.strip(), []).append((n, '%s · %s' % (fcorta(d['fecha']), b.strip())))
+            elif 'ad limina' in nt: lim.append((n, d))
+            elif re.search(r'embajador|cuerpo diplomatico', nt): emb.append((n, d))
+            else: resto.append((n, d))
+        S.append(('t_viajes', 'Discursos en viajes apostólicos y visitas pastorales', 'Agrupados por viaje, en orden cronológico.', False, list(viajes.items())))
+        if lim: S.append(('t_limina', 'Discursos a los obispos en visita «ad limina»', '', False, por_ano(lim)))
+        if emb: S.append(('t_embajadores', 'Discursos a embajadores y al Cuerpo diplomático', '', False, por_ano(emb)))
+        S.append(('t_discursos', 'Otros discursos', '', False, por_ano(resto)))
+    if 'Mensaje' in por:
+        g = OrderedDict((j[1], []) for j in JORNADAS); resto = []
+        for n, d in por['Mensaje']:
+            nt = nrm(titulo_corto(d) + ' ' + ' '.join(d.get('encabezado') or []))
+            for rx, nom in JORNADAS:
+                if re.search(rx, nt): g[nom].append((n, '%s · %s' % ((d['fecha'] or '')[:4], titulo_corto(d)))); break
+            else: resto.append((n, d))
+        S.append(('t_mensajes', 'Mensajes', 'Primero las jornadas y mensajes que se repiten cada año; después, los demás por años.', False,
+                  [(k, v) for k, v in g.items() if v] + [('Otros mensajes · ' + y, v) for y, v in por_ano(resto)]))
+    if 'Carta' in por:
+        S.append(('t_cartas', 'Cartas', 'Cada carta con su destinatario; por años.', False, por_ano(por['Carta'])))
+    for t, tit in (('Oración', 'Oraciones'), ('Testamento espiritual', 'Testamento espiritual')):
+        if t in por: S.append(('t_' + nrm(t)[:6], tit, '', False, [('', [(n, full(d)) for n, d in por[t]])]))
+    return S
+
 def construir(path, books, chunk_kb=260):
     D = [json.loads(l) for l in open(path, encoding='utf-8') if l.strip()]
     D.sort(key=lambda d: (d['fecha'] or '9999', d['id']))
