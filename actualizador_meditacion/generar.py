@@ -270,6 +270,20 @@ def parchear_sw(txt, metas, cat_docs, salt=b''):
     txt = re.sub(r"const BUILD='[^']*';", "const BUILD='m%s';" % b, txt)
     return txt.replace('/* Generado automaticamente por actualizar.py - no editar a mano */', '/* Generado por actualizador_meditacion/generar.py - no editar a mano */')
 
+def pdb_meditaciones(DIA):
+    """Meditaciones.pdb (opusdei.org) del actualizador del Diario, convertido a html (con caché)."""
+    pdb = os.path.join(DIA, 'actualizador', 'pdb', 'Meditaciones.pdb')
+    if not os.path.exists(pdb): return None
+    cache = os.path.join(HERE, '.cache'); os.makedirs(cache, exist_ok=True)
+    out = os.path.join(cache, 'Meditaciones.html'); stamp = out + '.src'
+    sig = '%d-%d' % (os.path.getsize(pdb), int(os.path.getmtime(pdb)))
+    if os.path.exists(out) and os.path.exists(stamp) and open(stamp).read() == sig: return out
+    sys.path.insert(0, os.path.join(DIA, 'actualizador', 'src'))
+    import isilo2html_enlaces, contextlib, io
+    with contextlib.redirect_stdout(io.StringIO()): isilo2html_enlaces.main([pdb], cache)
+    open(stamp, 'w').write(sig)
+    return out
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--diario'); ap.add_argument('--medis'); ap.add_argument('--destino')
@@ -317,7 +331,9 @@ def main():
     # Meditaciones del año litúrgico (VV. AA.)
     mep = sorted(glob.glob(os.path.join(MED, '*editaciones*a?o*lit?rgico*.epub')))
     if mep:
-        mch, mmeta, ment, mfalt = mal.construir(mep[-1])
+        mph = pdb_meditaciones(DIA)
+        mch, mmeta, ment, mfalt, mnuevas = mal.construir(mep[-1], pdb_html=mph)
+        if mph: log('   Meditaciones.pdb: %d meditaciones añadidas para días que el ePub no trae' % len(mnuevas))
         dd = os.path.join(DST, 'docs', 'MAL'); ch = 0
         for k, c in enumerate(mch): ch += write_if_changed(os.path.join(dd, '%d.html' % k), c)
         for f in glob.glob(os.path.join(dd, '*.html')):
